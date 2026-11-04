@@ -27,15 +27,15 @@ module.exports = {
       watch: false
     },
     {
-      // HANA graph-RAG backend (port 8000) - runs server.py via Python (method A)
+      // HANA graph-RAG backend (port 8000) - runs wms_server.exe (no Python needed)
       name: "wms-assistant",
-      script: "python",
-      args: "-m uvicorn server:app --port 8000",
+      script: "D:/001.KH-WMS/kh-rnd-wms-hana/system/wms_server.exe",
+      cwd: "D:/001.KH-WMS/kh-rnd-wms-hana/system",
       interpreter: "none",
-      cwd: "C:/Users/KH/kh-rnd-wms-hana/system",
       autorestart: true,
       watch: false,
       env: {
+        PORT: "8000",
         OLLAMA_MODEL: "qwen2.5:7b"
       }
     }

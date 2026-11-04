@@ -188,7 +188,7 @@ app.use(bodyParser.json({
 }));
 
 // --- HANA assistant: rebuild knowledge base + hot-reload on data change (debounced) ---
-const HANA_REBUILD_EXE = process.env.HANA_REBUILD_EXE || 'C:/Users/KH/kh-rnd-wms-hana/system/wms_rebuild.exe';
+const HANA_REBUILD_EXE = process.env.HANA_REBUILD_EXE || 'D:/001.KH-WMS/kh-rnd-wms-hana/system/wms_rebuild.exe';
 const HANA_RELOAD_URL = process.env.HANA_RELOAD_URL || 'http://localhost:8000/reload';
 let _hanaTimer = null;
 const scheduleHanaRefresh = () => {
