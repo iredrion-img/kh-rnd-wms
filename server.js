@@ -1375,13 +1375,7 @@ app.post('/api/webhook/deploy_DISABLED', (req, res) => {
     res.json({ success: true, message: 'Deploy started' });
 });
 
-// --- STATIC & START ---
-const distPath = path.join(__dirname, 'dist');
-if (fs.existsSync(distPath)) {
-    app.use(express.static(distPath));
-    app.get(/(.*)/, (req, res) => res.sendFile(path.join(distPath, 'index.html')));
-}
-
-app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Server running on http://localhost:${PORT}`);
+// --- START (Internal API Only on 127.0.0.1:3001) ---
+app.listen(PORT, '127.0.0.1', () => {
+    console.log(`Server running on http://127.0.0.1:${PORT}`);
 });
