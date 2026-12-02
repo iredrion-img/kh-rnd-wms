@@ -57,6 +57,30 @@ const WeeklyMeeting = ({ currentUser }) => {
   const [expandedGroups, setExpandedGroups] = useState({ '팀별 현황': true });
   const [tasks, setTasks] = useState([]);
   const [currentWeek, setCurrentWeek] = useState(getThisMonday());
+  const lastAutoMondayRef = useRef(getThisMonday());
+
+  // 탭을 오래 켜둔 상태에서 월요일 자정이 지나면 자동으로 이번 주차로 전환
+  useEffect(() => {
+    const checkWeekRollover = () => {
+      const latestMonday = getThisMonday();
+      if (latestMonday !== lastAutoMondayRef.current) {
+        const prevAutoMonday = lastAutoMondayRef.current;
+        lastAutoMondayRef.current = latestMonday;
+        setCurrentWeek(prev => (prev === prevAutoMonday ? latestMonday : prev));
+      }
+    };
+    const interval = setInterval(checkWeekRollover, 60 * 1000);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') checkWeekRollover();
+    };
+    window.addEventListener('focus', checkWeekRollover);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', checkWeekRollover);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, []);
   const [availableWeeks, setAvailableWeeks] = useState([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingTask, setEditingTask] = useState(null);
@@ -198,7 +222,7 @@ const WeeklyMeeting = ({ currentUser }) => {
           if (catA !== catB) return catA - catB;
           const codeA = a.project_code || a.sub_no || '';
           const codeB = b.project_code || b.sub_no || '';
-          return codeA.localeCompare(codeB, 'ko', { numeric: true });
+          return codeB.localeCompare(codeA, 'ko', { numeric: true });
         });
       } else {
         // 일반 팀별 업무 정렬: 1순위 진행 상태, 2순위 업무코드 오름차순
@@ -317,9 +341,9 @@ const WeeklyMeeting = ({ currentUser }) => {
 
       let finalMeetingDate = overviewData.meeting_date;
       if (!finalMeetingDate && currentWeek) {
-        const d = new Date(currentWeek);
-        d.setDate(d.getDate() + 1);
-        finalMeetingDate = d.toISOString().slice(0, 10);
+        const [y, m, day] = currentWeek.split('-').map(Number);
+        const d = new Date(y, m - 1, day + 1);
+        finalMeetingDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       }
 
       const absentees = new Set(overviewData.absentees || []);

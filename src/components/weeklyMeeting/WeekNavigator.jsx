@@ -2,31 +2,38 @@ import React from 'react';
 import { ChevronLeft, ChevronRight, CalendarDays } from 'lucide-react';
 
 const WeekNavigator = ({ currentWeek, onWeekChange, availableWeeks, isAdmin }) => {
-  // ISO 주차 계산 헬퍼 함수
-  const getISOWeek = (dateStr) => {
-    const d = new Date(dateStr);
+  const parseLocalDate = (dateStr) => {
+    const [y, m, day] = String(dateStr).split('-').map(Number);
+    return new Date(y, m - 1, day);
+  };
+
+  const formatLocalDate = (d) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+  // ISO 주차 및 기준 연도 계산 (12월 말~1월 초 연도 경계 오차 방지)
+  const getISOWeekInfo = (dateStr) => {
+    const d = parseLocalDate(dateStr);
     d.setHours(0, 0, 0, 0);
     d.setDate(d.getDate() + 3 - (d.getDay() + 6) % 7);
-    const week1 = new Date(d.getFullYear(), 0, 4);
-    return 1 + Math.round(((d.getTime() - week1.getTime()) / 86400000 - 3 + (week1.getDay() + 6) % 7) / 7);
+    const isoYear = d.getFullYear();
+    const week1 = new Date(isoYear, 0, 4);
+    const weekNum = 1 + Math.round(((d.getTime() - week1.getTime()) / 86400000 - 3 + (week1.getDay() + 6) % 7) / 7);
+    return { year: isoYear, week: weekNum };
   };
 
-  const getKoreanDateStr = (dateStr) => {
-    if (!dateStr) return '';
-    const d = new Date(dateStr);
-    return `${d.getMonth() + 1}/${d.getDate()}`;
-  };
-
-  const displayLabel = currentWeek 
-    ? `${currentWeek.substring(0,4)}년 ${getISOWeek(currentWeek)}주차`
+  const displayLabel = currentWeek
+    ? (() => {
+        const { year, week } = getISOWeekInfo(currentWeek);
+        return `${year}년 ${week}주차`;
+      })()
     : '로딩 중...';
 
   const getWeekOffset = (dateStr, offsetDays) => {
     if (!dateStr) return '';
-    const d = new Date(dateStr);
+    const d = parseLocalDate(dateStr);
     if (isNaN(d)) return dateStr;
     d.setDate(d.getDate() + offsetDays);
-    return d.toISOString().slice(0, 10);
+    return formatLocalDate(d);
   };
 
   const handlePrev = () => {

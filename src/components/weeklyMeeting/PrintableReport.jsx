@@ -50,7 +50,7 @@ const PrintableReport = forwardRef(({ reportData }, ref) => {
     if (catA !== catB) return catA - catB;
     const codeA = a.project_code || a.sub_no || '';
     const codeB = b.project_code || b.sub_no || '';
-    return codeA.localeCompare(codeB, 'ko', { numeric: true });
+    return codeB.localeCompare(codeA, 'ko', { numeric: true });
   });
   
   const validSchedules = schedules?.filter(s => s.content && s.content.trim().length > 0) || [];
@@ -89,13 +89,16 @@ const PrintableReport = forwardRef(({ reportData }, ref) => {
 
       {/* ── 헬퍼 함수 ── */}
       {(() => {
-        const getISOWeek = (dateStr) => {
-          if (!dateStr) return '';
-          const d = new Date(dateStr);
+        const getISOWeekInfo = (dateStr) => {
+          if (!dateStr) return { year: '', week: '' };
+          const [y, m, day] = String(dateStr).split('-').map(Number);
+          const d = new Date(y, m - 1, day);
           d.setHours(0, 0, 0, 0);
           d.setDate(d.getDate() + 3 - (d.getDay() + 6) % 7);
-          const week1 = new Date(d.getFullYear(), 0, 4);
-          return 1 + Math.round(((d.getTime() - week1.getTime()) / 86400000 - 3 + (week1.getDay() + 6) % 7) / 7);
+          const isoYear = d.getFullYear();
+          const week1 = new Date(isoYear, 0, 4);
+          const week = 1 + Math.round(((d.getTime() - week1.getTime()) / 86400000 - 3 + (week1.getDay() + 6) % 7) / 7);
+          return { year: String(isoYear), week };
         };
 
         const getPrintDateTime = () => {
@@ -108,8 +111,7 @@ const PrintableReport = forwardRef(({ reportData }, ref) => {
           return `${y}.${m}.${d} ${hh}:${mm}`;
         };
 
-        const yearText = weekLabel ? weekLabel.split('-')[0] : '';
-        const weekNum = getISOWeek(weekLabel);
+        const { year: yearText, week: weekNum } = getISOWeekInfo(weekLabel);
 
         return (
           <>

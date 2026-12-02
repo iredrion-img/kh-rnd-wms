@@ -60,16 +60,27 @@ const MeetingOverviewPanel = ({
     fetchData();
   }, [fetchData, refreshTrigger]);
 
-  // 2. 서버 설정 로드 (참석자, 회의일시)
+  const getDefaultMeetingDate = (weekStr) => {
+    if (!weekStr) return '';
+    const [y, m, day] = weekStr.split('-').map(Number);
+    const d = new Date(y, m - 1, day + 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+
+  // 2. 서버 설정 로드 (참석자, 회의일시) — 빠른 주차 전환 시 이전 응답 덮어쓰기 방지
   useEffect(() => {
+    let cancelled = false;
+    const defaultDate = getDefaultMeetingDate(currentWeek);
+
     const loadOverview = async () => {
       setIsInitialized(false);
       setAbsentees(new Set());
-      setMeetingDateStr('');
+      setMeetingDateStr(defaultDate);
       
       try {
         const res = await fetch(`/api/meeting-overview?week=${currentWeek}`);
         const data = await res.json();
+        if (cancelled) return;
         
         if (data.absentees) {
           setAbsentees(new Set(data.absentees));
@@ -80,21 +91,19 @@ const MeetingOverviewPanel = ({
         if (data.meeting_date) {
           setMeetingDateStr(data.meeting_date);
         } else {
-          const d = new Date(currentWeek);
-          d.setDate(d.getDate() + 1);
-          setMeetingDateStr(d.toISOString().slice(0, 10));
+          setMeetingDateStr(defaultDate);
         }
       } catch (e) {
+        if (cancelled) return;
         console.error(e);
-        const d = new Date(currentWeek);
-        d.setDate(d.getDate() + 1);
-        setMeetingDateStr(d.toISOString().slice(0, 10));
+        setMeetingDateStr(defaultDate);
       } finally {
-        setIsInitialized(true);
+        if (!cancelled) setIsInitialized(true);
       }
     };
 
     loadOverview();
+    return () => { cancelled = true; };
   }, [currentWeek]);
 
   // 3. 서버 저장 핸들러
@@ -133,17 +142,12 @@ const MeetingOverviewPanel = ({
   const handleDateChange = (e) => {
     if (!isInitialized) return;
     const val = e.target.value;
+    if (!val) return;
     setMeetingDateStr(val);
     saveToBackend(absentees, val);
   };
 
   // 4. 데이터 가공 (공백 정규화로 DB 저장값과 표시값 모두 매칭 + 입사/합류일 기준 필터링)
-  const getDefaultMeetingDate = (weekStr) => {
-    if (!weekStr) return '';
-    const [y, m, day] = weekStr.split('-').map(Number);
-    const d = new Date(y, m - 1, day + 1);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  };
   const referenceDate = meetingDateStr || getDefaultMeetingDate(currentWeek);
 
   const teamRows = GROUPED_TEAMS.map(group => {

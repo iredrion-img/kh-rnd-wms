@@ -754,18 +754,36 @@ app.post('/api/meeting-overview', async (req, res) => {
 app.get('/api/weekly-tasks', (req, res) => {
     try {
         const { week, team, year } = req.query;
-        const y = year || (week ? week.slice(0, 4) : String(new Date().getFullYear()));
-        const file = getWeeklyTasksFile(y);
-        let tasks = readJsonResilient(file);
+        const y = parseInt(year || (week ? week.slice(0, 4) : String(new Date().getFullYear())), 10);
+        const filesToRead = [getWeeklyTasksFile(String(y))];
+
+        // 연도 경계(예: 2026년 12월 말 -> 2027년 1월 초)에 걸친 업무가 누락되지 않도록 인접 연도 파일도 함께 확인
+        if (week && !year) {
+            const prevFile = getWeeklyTasksFile(String(y - 1));
+            if (fs.existsSync(prevFile)) filesToRead.push(prevFile);
+            const nextFile = getWeeklyTasksFile(String(y + 1));
+            if (fs.existsSync(nextFile)) filesToRead.push(nextFile);
+        }
+
+        const seenIds = new Set();
+        let tasks = [];
+        filesToRead.forEach(file => {
+            readJsonResilient(file).forEach(t => {
+                const key = t.id ? String(t.id) : null;
+                if (key && seenIds.has(key)) return;
+                if (key) seenIds.add(key);
+                tasks.push(t);
+            });
+        });
 
         // role 없는 데이터 기본값 처리
         tasks = tasks.map(t => ({ ...t, role: t.role || 'member' }));
 
         if (week) {
-            // 지난주 월요일 날짜 문자열 계산 (fallback용)
-            const d = new Date(week);
-            d.setDate(d.getDate() - 7);
-            const lastWeekStr = d.toISOString().slice(0, 10);
+            // 지난주 월요일 날짜 문자열 계산 (fallback용, 타임존 안전)
+            const [wy, wm, wd] = week.split('-').map(Number);
+            const prevWeek = new Date(wy, wm - 1, wd - 7);
+            const lastWeekStr = `${prevWeek.getFullYear()}-${String(prevWeek.getMonth() + 1).padStart(2, '0')}-${String(prevWeek.getDate()).padStart(2, '0')}`;
 
             const isStrict = req.query.strict === 'true';
             tasks = tasks.filter(t => {
