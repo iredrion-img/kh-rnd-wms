@@ -691,7 +691,7 @@ function getWeekStartStr(dateStr) {
 }
 
 // Helper: Check if a task date range overlaps with a requested week
-function isTaskInWeek(taskStart, taskEnd, requestedWeekMonday, strict = false) {
+function isTaskInWeek(taskStart, taskEnd, requestedWeekMonday, strict = false, extraEndDays = 0) {
     if (!requestedWeekMonday) return false;
     
     const reqStart = new Date(requestedWeekMonday);
@@ -703,7 +703,7 @@ function isTaskInWeek(taskStart, taskEnd, requestedWeekMonday, strict = false) {
     reqStart.setHours(0,0,0,0);
     
     const reqEnd = new Date(requestedWeekMonday);
-    reqEnd.setDate(reqEnd.getDate() + 6);
+    reqEnd.setDate(reqEnd.getDate() + 6 + extraEndDays);
     reqEnd.setHours(23,59,59,999);
 
     if (!taskStart) return false;
@@ -1021,15 +1021,24 @@ const syncLeaveToTimesheet = async (oldRecord, newRecord) => {
 // GET /api/weekly-schedule — 주간 일정 조회
 app.get('/api/weekly-schedule', (req, res) => {
     try {
-        const { week, year } = req.query;
-        let records = readJsonResilient(SCHEDULE_FILE);
+        const { week, year, includeNextWeek } = req.query;
+        let records = readJsonResilient(SCHEDULE_FILE).filter(r => !r.is_hidden);
         if (year) records = records.filter(r => r.year === year);
         if (week) {
+            const extendNext = includeNextWeek === 'true';
+            let nextWeekStr = null;
+            if (extendNext) {
+                const [y, m, d] = week.split('-').map(Number);
+                const next = new Date(y, m - 1, d + 7);
+                nextWeekStr = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-${String(next.getDate()).padStart(2, '0')}`;
+            }
+            const extraEndDays = extendNext ? 7 : 0;
+
             records = records.filter(r => {
                 if (r.start_date) {
-                    return isTaskInWeek(r.start_date, r.end_date, week, req.query.strict === 'true');
+                    return isTaskInWeek(r.start_date, r.end_date, week, req.query.strict === 'true', extraEndDays);
                 }
-                return r.week_start === week;
+                return r.week_start === week || (nextWeekStr && r.week_start === nextWeekStr);
             });
         }
         res.json(records);

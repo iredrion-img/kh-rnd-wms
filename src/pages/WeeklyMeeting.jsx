@@ -147,7 +147,7 @@ const WeeklyMeeting = ({ currentUser }) => {
     try {
       let url = '';
       if (isProject) url = `/api/projects`;
-      else if (isSchedule) url = `/api/weekly-schedule?week=${currentWeek}&strict=true`;
+      else if (isSchedule) url = `/api/weekly-schedule?week=${currentWeek}&strict=true&includeNextWeek=true`;
       else url = `/api/weekly-tasks?week=${currentWeek}&team=${encodeURIComponent(activeMenu)}`;
       const res = await fetch(url);
       const data = await res.json();
@@ -298,7 +298,7 @@ const WeeklyMeeting = ({ currentUser }) => {
         fetch(`/api/weekly-tasks?week=${currentWeek}`),
         fetch(`/api/weekly-tasks?week=${currentWeek}&team=${encodeURIComponent('공지사항')}&strict=true`),
         fetch(`/api/projects`),
-        fetch(`/api/weekly-schedule?week=${currentWeek}&strict=true`),
+        fetch(`/api/weekly-schedule?week=${currentWeek}&strict=true&includeNextWeek=true`),
         fetch(`/api/users`),
         fetch(`/api/meeting-overview?week=${currentWeek}`)
       ]);
