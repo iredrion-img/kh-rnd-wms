@@ -303,9 +303,15 @@ app.post('/api/users', async (req, res) => {
     }
 });
 
+const HIDDEN_MEMBERS = ['강병주', '김동찬', '임문구'];
+
 app.get('/api/users', (req, res) => {
     const users = readJsonResilient(USERS_FILE);
-    res.json(users.map(({ password, ...u }) => ({ ...u, role: u.role || 'member' })));
+    res.json(
+        users
+            .filter(u => !HIDDEN_MEMBERS.includes((u.name || '').trim()))
+            .map(({ password, ...u }) => ({ ...u, role: u.role || 'member' }))
+    );
 });
 
 app.put('/api/users/:id', async (req, res) => {

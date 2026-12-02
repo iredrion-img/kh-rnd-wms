@@ -2,13 +2,15 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Edit2, Save, Plus, Trash2, Calendar as CalIcon, CheckCircle2, Circle, Settings2, Printer } from 'lucide-react';
 import { format, addDays, startOfMonth, getDaysInMonth } from 'date-fns';
 import { useReactToPrint } from 'react-to-print';
+import { isHiddenMember } from '../../utils/userDates';
 
 const TEAMS = ['R&D센터, 기술연구소', '스마트 기술 개발팀', '디지털 기술 연구팀', '인프라 BIM팀', 'AI 응용팀'];
-const USERS = [
+const DEFAULT_USERS = [
   { team: 'R&D센터, 기술연구소', name: '김영근', rank: '부사장' },
   { team: 'R&D센터, 기술연구소', name: '최형태', rank: '이사' },
   { team: '스마트 기술 개발팀', name: '김진희', rank: '부장' },
   { team: '스마트 기술 개발팀', name: '김경훈', rank: '과장' },
+  { team: '스마트 기술 개발팀', name: '이용주', rank: '대리' },
   { team: '스마트 기술 개발팀', name: '강수민', rank: '대리' },
   { team: '스마트 기술 개발팀', name: '이정선', rank: '대리' },
   { team: '스마트 기술 개발팀', name: '김하빈', rank: '사원' },
@@ -19,10 +21,71 @@ const USERS = [
   { team: '인프라 BIM팀', name: '김기윤', rank: '부장' },
   { team: '인프라 BIM팀', name: '나기태', rank: '부장' },
   { team: '인프라 BIM팀', name: '임규민', rank: '과장' },
+  { team: '인프라 BIM팀', name: '강병운', rank: '대리' },
   { team: 'AI 응용팀', name: '김동욱', rank: '이사대우' },
   { team: 'AI 응용팀', name: '장민욱', rank: '차장' },
   { team: 'AI 응용팀', name: '한형서', rank: '사원' },
 ];
+
+const mapDepartmentToTeam = (dept) => {
+  const norm = (dept || '').replace(/\s+/g, '');
+  if (norm === 'R&D센터' || norm === '기술연구소') return 'R&D센터, 기술연구소';
+  if (norm.includes('스마트')) return '스마트 기술 개발팀';
+  if (norm.includes('디지털')) return '디지털 기술 연구팀';
+  if (norm.includes('인프라') || norm.includes('BIM')) return '인프라 BIM팀';
+  if (norm.includes('AI') || norm.includes('응용')) return 'AI 응용팀';
+  return dept || '';
+};
+
+const syncSurveyDataWithUsers = (liveUsers, existingData = []) => {
+  const existingByName = new Map();
+  (Array.isArray(existingData) ? existingData : []).forEach((row) => {
+    if (row && row.name && !isHiddenMember(row.name)) {
+      existingByName.set(row.name.trim(), row);
+    }
+  });
+
+  return liveUsers.map((u) => {
+    const existing = existingByName.get(u.name.trim());
+    return {
+      id: u.id || u.name,
+      team: u.team,
+      name: u.name,
+      rank: u.rank || existing?.rank || '',
+      status: existing ? !!existing.status : false,
+      note: existing?.note || '',
+    };
+  });
+};
+
+const syncCustomDataWithUsers = (liveUsers, existingData = [], columns = []) => {
+  const existingByName = new Map();
+  (Array.isArray(existingData) ? existingData : []).forEach((row) => {
+    if (row && row.name && !isHiddenMember(row.name)) {
+      existingByName.set(row.name.trim(), row);
+    }
+  });
+
+  return liveUsers.map((u) => {
+    const existing = existingByName.get(u.name.trim());
+    const values = {};
+    (columns || []).forEach((col) => {
+      values[col] = existing?.values?.[col] || '';
+    });
+    if (existing?.values) {
+      Object.keys(existing.values).forEach((k) => {
+        if (!(k in values)) values[k] = existing.values[k];
+      });
+    }
+    return {
+      id: u.id || u.name,
+      team: u.team,
+      name: u.name,
+      rank: u.rank || existing?.rank || '',
+      values,
+    };
+  });
+};
 
 const CirculationBoard = ({ currentWeek, currentUser, isFullscreenMode }) => {
   // ─── 로컬 스토리지 키 정의 ───
@@ -30,6 +93,8 @@ const CirculationBoard = ({ currentWeek, currentUser, isFullscreenMode }) => {
   const SURVEY_DATA_KEY = 'kh_circulation_survey_data_v1';
   const CUSTOM_FORM_KEY = 'kh_circulation_custom_form_v1';
   const CUSTOM_DATA_KEY = 'kh_circulation_custom_data_v1';
+
+  const [memberList, setMemberList] = useState(DEFAULT_USERS);
 
   // ─── 1. 교육/설문 취합 State ───
   const [surveyInfo, setSurveyInfo] = useState(() => {
@@ -47,8 +112,13 @@ const CirculationBoard = ({ currentWeek, currentUser, isFullscreenMode }) => {
   
   const [surveyData, setSurveyData] = useState(() => {
     const saved = localStorage.getItem(SURVEY_DATA_KEY);
-    if (saved) { try { return JSON.parse(saved); } catch (e) {} }
-    return USERS.map((u, i) => ({ id: i, ...u, status: i % 3 === 0, note: '' }));
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return syncSurveyDataWithUsers(DEFAULT_USERS, parsed);
+      } catch (e) {}
+    }
+    return syncSurveyDataWithUsers(DEFAULT_USERS, []);
   });
 
   // ─── 2. 자산/IP 등 자유 폼 State ───
@@ -64,15 +134,14 @@ const CirculationBoard = ({ currentWeek, currentUser, isFullscreenMode }) => {
 
   const [customData, setCustomData] = useState(() => {
     const saved = localStorage.getItem(CUSTOM_DATA_KEY);
-    if (saved) { try { return JSON.parse(saved); } catch (e) {} }
-    return USERS.map((u, i) => ({
-      id: i, ...u, 
-      values: {
-        '휴대전화': i === 0 ? '010-1234-5678' : '',
-        '노트북/아이패드 IP': i === 1 ? '107.191.17.151' : '',
-        '비고': ''
-      }
-    }));
+    const defaultCols = ['휴대전화', '노트북/아이패드 IP', '비고'];
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return syncCustomDataWithUsers(DEFAULT_USERS, parsed, defaultCols);
+      } catch (e) {}
+    }
+    return syncCustomDataWithUsers(DEFAULT_USERS, [], defaultCols);
   });
 
   // ─── 3. 하계 휴가 달력 State ───
@@ -80,7 +149,13 @@ const CirculationBoard = ({ currentWeek, currentUser, isFullscreenMode }) => {
   const VACATIONS_STORAGE_KEY = `kh_summer_vacations_${currentYear}`;
   const [vacations, setVacations] = useState(() => {
     const saved = localStorage.getItem(VACATIONS_STORAGE_KEY);
-    return saved ? JSON.parse(saved) : [];
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed.filter(v => !isHiddenMember(v.name));
+      } catch (e) {}
+    }
+    return [];
   });
 
   const printRef = useRef(null);
@@ -89,35 +164,55 @@ const CirculationBoard = ({ currentWeek, currentUser, isFullscreenMode }) => {
     documentTitle: `${currentYear}년_하계휴가일정`,
   });
 
-  // ─── 백엔드 동기화 로직 ───
+  // ─── 백엔드 동기화 로직 (/api/users + /api/circulation) ───
   const [isInitialized, setIsInitialized] = useState(false);
 
   useEffect(() => {
-    fetch('/api/circulation')
-      .then(res => res.json())
-      .then(data => {
-        if (data && Object.keys(data).length > 0) {
-          if (data.surveyInfo) {
-            setSurveyInfo(data.surveyInfo);
-            localStorage.setItem(SURVEY_INFO_KEY, JSON.stringify(data.surveyInfo));
-          }
-          if (data.surveyData) {
-            setSurveyData(data.surveyData);
-            localStorage.setItem(SURVEY_DATA_KEY, JSON.stringify(data.surveyData));
-          }
-          if (data.customForm) {
-            setCustomForm(data.customForm);
-            localStorage.setItem(CUSTOM_FORM_KEY, JSON.stringify(data.customForm));
-          }
-          if (data.customData) {
-            setCustomData(data.customData);
-            localStorage.setItem(CUSTOM_DATA_KEY, JSON.stringify(data.customData));
-          }
-          if (data.vacations) {
-            setVacations(data.vacations);
-            localStorage.setItem(VACATIONS_STORAGE_KEY, JSON.stringify(data.vacations));
-          }
+    Promise.all([
+      fetch('/api/users').then(r => r.json()).catch(() => []),
+      fetch('/api/circulation').then(r => r.json()).catch(() => ({}))
+    ])
+      .then(([rawUsers, data]) => {
+        // 1. users.json 기반 동적 인원 목록 구성 (영구 숨김 인원 제외)
+        const liveUsers = Array.isArray(rawUsers) && rawUsers.length > 0
+          ? rawUsers
+              .filter(u => u && u.name && !isHiddenMember(u))
+              .map(u => ({
+                id: u.id || u.name,
+                team: mapDepartmentToTeam(u.department || u.team),
+                name: u.name.trim(),
+                rank: u.rank || ''
+              }))
+              .filter(u => TEAMS.includes(u.team))
+          : DEFAULT_USERS;
+
+        setMemberList(liveUsers);
+
+        const activeForm = data?.customForm || customForm;
+        if (data?.surveyInfo) {
+          setSurveyInfo(data.surveyInfo);
+          localStorage.setItem(SURVEY_INFO_KEY, JSON.stringify(data.surveyInfo));
         }
+        if (data?.customForm) {
+          setCustomForm(data.customForm);
+          localStorage.setItem(CUSTOM_FORM_KEY, JSON.stringify(data.customForm));
+        }
+
+        // 2. 기존 저장 데이터 보존 + 신규/변경 인원 자동 동기화 + 숨김 인원 제거
+        const syncedSurvey = syncSurveyDataWithUsers(liveUsers, data?.surveyData || surveyData);
+        setSurveyData(syncedSurvey);
+        localStorage.setItem(SURVEY_DATA_KEY, JSON.stringify(syncedSurvey));
+
+        const syncedCustom = syncCustomDataWithUsers(liveUsers, data?.customData || customData, activeForm.columns || []);
+        setCustomData(syncedCustom);
+        localStorage.setItem(CUSTOM_DATA_KEY, JSON.stringify(syncedCustom));
+
+        if (Array.isArray(data?.vacations)) {
+          const cleanVacations = data.vacations.filter(v => !isHiddenMember(v.name));
+          setVacations(cleanVacations);
+          localStorage.setItem(VACATIONS_STORAGE_KEY, JSON.stringify(cleanVacations));
+        }
+
         setIsInitialized(true);
       })
       .catch(err => {
@@ -228,7 +323,7 @@ const CirculationBoard = ({ currentWeek, currentUser, isFullscreenMode }) => {
 
   const completedCount = surveyData.filter(d => d.status).length;
   const totalCount = surveyData.length;
-  const progressPercent = Math.round((completedCount / totalCount) * 100);
+  const progressPercent = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
 
   const generateDaysForMonth = (month) => {
     const start = new Date(currentYear, month - 1, 1);
@@ -258,17 +353,17 @@ const CirculationBoard = ({ currentWeek, currentUser, isFullscreenMode }) => {
 
     if (activeTab === TABS[0]) {
       const resetSurveyInfo = { ...surveyInfo, title: '새 조사 제목', deadline: format(new Date(), 'yyyy-MM-dd') };
-      const resetSurveyData = USERS.map((u, i) => ({ id: i, ...u, status: false, note: '' }));
+      const resetSurveyData = memberList.map((u) => ({ id: u.id || u.name, ...u, status: false, note: '' }));
       updateSurveyInfo(resetSurveyInfo);
       setSurveyData(resetSurveyData);
       localStorage.setItem(SURVEY_DATA_KEY, JSON.stringify(resetSurveyData));
       saveToBackend({ surveyData: resetSurveyData });
     } else if (activeTab === TABS[1]) {
       const resetCustomForm = { ...customForm, title: '새 기타 조사' };
-      const resetCustomData = USERS.map((u, i) => {
+      const resetCustomData = memberList.map((u) => {
         const resetValues = {};
         customForm.columns.forEach(col => resetValues[col] = '');
-        return { id: i, ...u, values: resetValues };
+        return { id: u.id || u.name, ...u, values: resetValues };
       });
       updateCustomForm(resetCustomForm);
       setCustomData(resetCustomData);
@@ -632,7 +727,7 @@ const CirculationBoard = ({ currentWeek, currentUser, isFullscreenMode }) => {
                       <div className="sticky left-4 w-fit">{team}</div>
                     </td>
                   </tr>
-                  {USERS.filter(u => u.team === team).map((user) => (
+                  {memberList.filter(u => u.team === team).map((user) => (
                     <tr key={user.name} className="hover:bg-gray-50/50 group">
                       <td className="sticky left-0 z-20 bg-white border-b border-r border-gray-200 px-6 py-2 text-sm text-gray-800 font-bold whitespace-nowrap text-left name-cell shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)]">
                         <div className="flex items-center gap-2">
