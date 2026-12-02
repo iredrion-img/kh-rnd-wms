@@ -3,6 +3,7 @@ import { Maximize2, Minimize2, RefreshCw, X, Pencil, PlusCircle, ChevronLeft, Ch
 import { format } from 'date-fns';
 import { ko } from 'date-fns/locale';
 import TaskFormModal from '../weeklyMeeting/TaskFormModal';
+import { isMemberActiveOnDate } from '../../utils/userDates';
 
 const getISOWeekString = (d = new Date()) => {
   d = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
@@ -248,7 +249,15 @@ const StatusBoard = ({ currentUser, isModal = false, onClose = () => {} }) => {
     return results;
   }, [schedules]);
 
-  const totalUsersCount = users.length > 0 ? users.length : 20;
+  const displayStr = format(selectedDate, 'yyyy. MM. dd eeee', { locale: ko });
+  const inputVal = format(selectedDate, 'yyyy-MM-dd');
+
+  const activeUsers = useMemo(
+    () => users.filter(u => isMemberActiveOnDate(u, inputVal)),
+    [users, inputVal]
+  );
+
+  const totalUsersCount = activeUsers.length > 0 ? activeUsers.length : 20;
   const uniqueOutUsers = new Set();
   
   // 현재 시간이 13:30 이후인지 판단 (현인원 계산용)
@@ -274,9 +283,6 @@ const StatusBoard = ({ currentUser, isModal = false, onClose = () => {} }) => {
 
   const outUsersNum = uniqueOutUsers.size;
   const presentUsersNum = totalUsersCount - outUsersNum;
-
-  const displayStr = format(selectedDate, 'yyyy. MM. dd eeee', { locale: ko });
-  const inputVal = format(selectedDate, 'yyyy-MM-dd');
   
   const handlePrevDay = () => {
       setSelectedDate(prev => {
@@ -300,19 +306,19 @@ const StatusBoard = ({ currentUser, isModal = false, onClose = () => {} }) => {
   };
 
   const getCondensedTags = (namesList) => {
-     if (!namesList || namesList.length === 0 || users.length === 0) return namesList;
+     if (!namesList || namesList.length === 0 || activeUsers.length === 0) return namesList;
      let tags = [];
      let remaining = new Set(namesList);
      const GROUPS = ['스마트 기술 개발팀', '디지털 기술 연구팀', '인프라 BIM팀', 'AI 응용팀'];
      const normalizeDept = (dept) => (dept || '').replace(/\s+/g, '');
      
-     const allUsers = users.map(u => u.name);
+     const allUsers = activeUsers.map(u => u.name);
      if (allUsers.length > 0 && allUsers.every(name => remaining.has(name))) {
          return ['All'];
      }
      
      GROUPS.forEach(group => {
-         const groupUsers = users.filter(u => normalizeDept(u.department) === normalizeDept(group)).map(u => u.name);
+         const groupUsers = activeUsers.filter(u => normalizeDept(u.department) === normalizeDept(group)).map(u => u.name);
          if (groupUsers.length > 0 && groupUsers.every(name => remaining.has(name))) {
              tags.push(group);
              groupUsers.forEach(name => remaining.delete(name));

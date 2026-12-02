@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { BellRing, CalendarCheck, ChevronDown, UserMinus, Plus, Pencil, Trash2 } from 'lucide-react';
 import { format } from 'date-fns';
 import { ko } from 'date-fns/locale';
+import { isMemberActiveOnDate } from '../../utils/userDates';
 
 // R&D센터 + 기술연구소는 함께 표시
 // keys: DB에 저장된 실제 department 값 (공백 없음 기준, 공백 있는 값도 normalize 후 매칭)
@@ -136,12 +137,20 @@ const MeetingOverviewPanel = ({
     saveToBackend(absentees, val);
   };
 
-  // 4. 데이터 가공 (공백 정규화로 DB 저장값과 표시값 모두 매칭)
+  // 4. 데이터 가공 (공백 정규화로 DB 저장값과 표시값 모두 매칭 + 입사/합류일 기준 필터링)
+  const getDefaultMeetingDate = (weekStr) => {
+    if (!weekStr) return '';
+    const [y, m, day] = weekStr.split('-').map(Number);
+    const d = new Date(y, m - 1, day + 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const referenceDate = meetingDateStr || getDefaultMeetingDate(currentWeek);
+
   const teamRows = GROUPED_TEAMS.map(group => {
     const normalizedKeys = group.keys.map(normalizeKey);
     const members = users.filter(u => {
       const userDept = normalizeKey(u.department || u.team || '');
-      return normalizedKeys.includes(userDept);
+      return normalizedKeys.includes(userDept) && isMemberActiveOnDate(u, referenceDate);
     });
     const attending = members.filter(u => !absentees.has(u.name));
     return { ...group, members, attending };

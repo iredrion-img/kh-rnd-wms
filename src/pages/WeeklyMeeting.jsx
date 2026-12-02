@@ -6,6 +6,7 @@ import MeetingOverviewPanel from '../components/weeklyMeeting/MeetingOverviewPan
 import CirculationBoard from '../components/weeklyMeeting/CirculationBoard';
 import PrintableReport from '../components/weeklyMeeting/PrintableReport';
 import { useReactToPrint } from 'react-to-print';
+import { isMemberActiveOnDate } from '../utils/userDates';
 import {
   FileSpreadsheet, Plus, Settings, Trash2,
   ChevronDown, ChevronRight,
@@ -324,7 +325,9 @@ const WeeklyMeeting = ({ currentUser }) => {
       const absentees = new Set(overviewData.absentees || []);
 
       const normalizeKey = (str) => (str || '').replace(/\s+/g, '');
-      const allUsers = Array.isArray(usersList) ? usersList : [];
+      const allUsers = (Array.isArray(usersList) ? usersList : []).filter(u =>
+        isMemberActiveOnDate(u, finalMeetingDate)
+      );
 
       const calcAttending = (keys) => {
         const normKeys = keys.map(normalizeKey);
