@@ -1,5 +1,19 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X } from 'lucide-react';
+import { X, Search } from 'lucide-react';
+
+const CHOSUNG_LIST = [
+  'ㄱ', 'ㄲ', 'ㄴ', 'ㄷ', 'ㄸ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅃ',
+  'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅉ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ'
+];
+
+const getChosung = (str = '') =>
+  Array.from(str).map((ch) => {
+    const code = ch.charCodeAt(0) - 0xac00;
+    if (code >= 0 && code <= 11171) {
+      return CHOSUNG_LIST[Math.floor(code / 588)];
+    }
+    return ch;
+  }).join('');
 
 const MAJOR_CATEGORIES = {
   'BIM': 'B',
@@ -50,6 +64,7 @@ const TaskFormModal = ({ team, task, onClose, onSave, onDelete, currentWeek, isF
   const [isAssigneeDropdownOpen, setIsAssigneeDropdownOpen] = useState(false);
   const [isMethodBaseDropdownOpen, setIsMethodBaseDropdownOpen] = useState(false);
   const [isManagerDropdownOpen, setIsManagerDropdownOpen] = useState(false);
+  const [userSearchQuery, setUserSearchQuery] = useState('');
   const initialized = useRef(false);
 
   useEffect(() => {
@@ -322,19 +337,47 @@ const TaskFormModal = ({ team, task, onClose, onSave, onDelete, currentWeek, isF
 
     const displayTags = getDisplayTags(selected);
 
-    const groupedUsers = (usersInfo || []).reduce((acc, u) => {
+    const rawQuery = userSearchQuery.trim();
+    const normQuery = rawQuery.replace(/\s+/g, '').toLowerCase();
+
+    const matchesText = (text) => {
+        if (!normQuery) return true;
+        const normText = (text || '').replace(/\s+/g, '').toLowerCase();
+        if (normText.includes(normQuery)) return true;
+        return getChosung(normText).includes(normQuery);
+    };
+
+    const matchedUsers = (usersInfo || []).filter(u =>
+        matchesText(u.name) || matchesText(u.department || '기타')
+    );
+
+    const groupedUsers = matchedUsers.reduce((acc, u) => {
         const dept = u.department || '기타';
         if (!acc[dept]) acc[dept] = [];
         acc[dept].push(u);
         return acc;
     }, {});
 
+    const ALL_GROUPS = ['All', '스마트 기술 개발팀', '디지털 기술 연구팀', '인프라 BIM팀', 'AI 응용팀'];
+    const filteredGroups = normQuery ? ALL_GROUPS.filter(g => matchesText(g)) : ALL_GROUPS;
+
+    const closeDropdown = () => {
+        setOpen(false);
+        setUserSearchQuery('');
+    };
+
     return (
       <div className="relative w-full">
         <label className="block text-sm font-medium text-gray-700 mb-1">{labelText}</label>
         <div 
            className="w-full rounded-lg border-gray-300 border p-2 min-h-[42px] cursor-pointer bg-white flex flex-wrap gap-1.5 items-center focus-within:ring-1 focus-within:ring-primary focus-within:border-primary transition-all"
-           onClick={() => setOpen(!isOpen)}
+           onClick={() => {
+               if (isOpen) closeDropdown();
+               else {
+                   setUserSearchQuery('');
+                   setOpen(true);
+               }
+           }}
         >
            {displayTags.length === 0 ? (
               <span className="text-gray-400 text-sm py-0.5 px-1">선택</span>
@@ -357,18 +400,60 @@ const TaskFormModal = ({ team, task, onClose, onSave, onDelete, currentWeek, isF
 
         {isOpen && (
            <>
-             <div className="fixed inset-0 z-40" onClick={() => setOpen(false)}></div>
-             <div className="absolute z-50 mt-2 w-full max-h-72 overflow-y-auto bg-white border border-gray-100 rounded-xl shadow-2xl p-4 grid gap-4 animate-in fade-in slide-in-from-top-2 duration-200">
-                 {Object.keys(groupedUsers).length === 0 ? (
+             <div className="fixed inset-0 z-40" onClick={closeDropdown}></div>
+             <div className="absolute z-50 mt-2 w-full max-h-80 overflow-y-auto bg-white border border-gray-100 rounded-xl shadow-2xl p-4 grid gap-3 animate-in fade-in slide-in-from-top-2 duration-200">
+                 {/* 수행인원 검색 입력창 */}
+                 <div className="sticky top-0 bg-white pb-2 -mt-1 z-10 border-b border-gray-100" onClick={(e) => e.stopPropagation()}>
+                    <div className="relative flex items-center">
+                       <Search className="w-4 h-4 text-gray-400 absolute left-3 pointer-events-none" />
+                       <input
+                         type="text"
+                         autoFocus
+                         value={userSearchQuery}
+                         onChange={(e) => setUserSearchQuery(e.target.value)}
+                         onKeyDown={(e) => {
+                           if (e.key === 'Enter') {
+                             e.preventDefault();
+                             e.stopPropagation();
+                             if (matchedUsers.length === 1) {
+                               toggleUser(matchedUsers[0].name);
+                               setUserSearchQuery('');
+                             }
+                           } else if (e.key === 'Escape') {
+                             e.stopPropagation();
+                             closeDropdown();
+                           }
+                         }}
+                         placeholder="이름, 초성(예: ㄱㄱㅎ) 또는 부서 검색..."
+                         className="w-full pl-9 pr-8 py-1.5 text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:bg-white focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                       />
+                       {userSearchQuery && (
+                         <button
+                           type="button"
+                           onClick={() => setUserSearchQuery('')}
+                           className="absolute right-2.5 text-gray-400 hover:text-gray-600 p-0.5"
+                           title="검색어 지우기"
+                         >
+                           <X className="w-3.5 h-3.5" />
+                         </button>
+                       )}
+                    </div>
+                 </div>
+
+                 {(usersInfo || []).length === 0 ? (
                     <div className="text-center text-sm text-gray-500 py-4">사용자 정보를 불러오는 중...</div>
+                 ) : Object.keys(groupedUsers).length === 0 && filteredGroups.length === 0 ? (
+                    <div className="text-center text-sm text-gray-400 py-6">
+                       '{userSearchQuery}'에 일치하는 인원이 없습니다.
+                    </div>
                  ) : (
                     <>
                        {/* 그룹 태그 추가 */}
-                       {showGroups && (
+                       {showGroups && filteredGroups.length > 0 && (
                          <div className="flex flex-col gap-2 pb-3 border-b border-gray-100 mb-1">
                             <div className="text-xs font-bold text-gray-400 uppercase tracking-wider pl-1">조직 그룹</div>
                             <div className="flex flex-wrap gap-2">
-                               {['All', '스마트 기술 개발팀', '디지털 기술 연구팀', '인프라 BIM팀', 'AI 응용팀'].map(group => {
+                               {filteredGroups.map(group => {
                                   const usersInGroup = group === 'All' 
                                       ? (usersInfo || []) 
                                       : (usersInfo || []).filter(u => normalizeDept(u.department) === normalizeDept(group));
